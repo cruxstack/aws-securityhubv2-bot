@@ -73,7 +73,7 @@ CloudWatch Event → App → AWS/Slack SDK → Mock HTTPS Server (localhost)
 
 Mock servers:
 - SecurityHub: `https://localhost:9001` (via `AWS_ENDPOINT_URL`)
-- Slack: `https://localhost:9002/api` (via `APP_SLACK_API_URL`)
+- Slack: `https://localhost:9002/api` (via `SLACK_API_URL`)
 - S3: `https://localhost:9003` (if needed)
 
 Implementation:

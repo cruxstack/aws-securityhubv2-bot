@@ -86,7 +86,7 @@ pattern drops never reach the rules, so keep anything a rule should close.
 | `APP_AUTO_CLOSE_RULES` | | Rules as a JSON array, or a JSON string that holds one. |
 | `APP_AUTO_CLOSE_RULES_S3_BUCKET` | | Bucket to load more rules from. |
 | `APP_AUTO_CLOSE_RULES_S3_PREFIX` | `rules/` | Key prefix for rule files in that bucket. |
-| `APP_SLACK_TOKEN` | | Slack bot token with `chat:write`. Set it and the channel to turn on Slack. |
+| `APP_SLACK_TOKEN` | | Slack bot token with `chat:write`, or the ARN of an SSM parameter that holds it. Set it and the channel to turn on Slack. |
 | `APP_SLACK_CHANNEL` | | Slack channel ID. |
 | `APP_AWS_CONSOLE_URL` | `https://console.aws.amazon.com` | Base URL for console links. |
 | `APP_AWS_ACCESS_PORTAL_URL` | | AWS access portal URL. With a role name, console links sign in through the portal. |
@@ -171,6 +171,9 @@ The role needs `AWSLambdaBasicExecutionRole` plus:
 
 For S3 rules, add `s3:ListBucket` on the bucket and `s3:GetObject` on its
 objects.
+
+For a token in SSM, add `ssm:GetParameter` on the parameter, plus `kms:Decrypt`
+on its key if that is a customer managed key.
 
 ## Development
 

@@ -65,8 +65,13 @@ func New(ctx context.Context, cfg *Config, logger *slog.Logger) (*App, error) {
 	app.FilterEngine = filters.NewFilterEngine(rules)
 
 	if cfg.SlackEnabled {
+		slackToken, err := resolveSlackToken(ctx, awsCfg, cfg.SlackToken)
+		if err != nil {
+			return nil, errors.Wrap(err, "failed to resolve APP_SLACK_TOKEN")
+		}
+
 		app.Notifier = notifiers.NewSlackNotifier(
-			cfg.SlackToken,
+			slackToken,
 			cfg.SlackChannel,
 			cfg.AwsConsoleURL,
 			cfg.AwsAccessPortalURL,

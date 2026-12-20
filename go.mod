@@ -8,6 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.34.2
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
 	github.com/aws/aws-sdk-go-v2/service/securityhub v1.91.1
+	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.2
 	github.com/cockroachdb/errors v1.14.0
 	github.com/joho/godotenv v1.5.1
 	github.com/slack-go/slack v0.36.0
