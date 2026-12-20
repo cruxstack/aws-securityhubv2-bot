@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -77,6 +78,7 @@ func (l *S3RulesLoader) listObjects(ctx context.Context, bucket, prefix string) 
 		}
 	}
 
+	slices.Sort(keys)
 	return keys, nil
 }
 

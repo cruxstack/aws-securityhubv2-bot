@@ -94,9 +94,9 @@ pattern drops never reach the rules, so keep anything a rule should close.
 | `APP_AWS_SECURITYHUBV2_REGION` | finding's region | Region of the Security Hub v2 console to link to. |
 | `APP_DEBUG_ENABLED` | `false` | Log each event and how it was handled. |
 
-Rules from the variable come first, then rules from S3. The bucket is read once
-per Lambda container: every `.json` object under the prefix holds one rule or
-an array of rules, and every invocation fails if it finds none.
+Rules from the variable come first, then rules from S3 in key order. The bucket
+is read once per Lambda container: every `.json` object under the prefix holds
+one rule or an array of rules, and every invocation fails if it finds none.
 
 ## Rules
 

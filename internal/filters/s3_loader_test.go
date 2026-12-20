@@ -129,6 +129,31 @@ func TestS3RulesLoader_LoadRules_SingleRulePerFile(t *testing.T) {
 	}
 }
 
+// TestS3RulesLoader_LoadRules_KeyOrder validates that files load in key order.
+func TestS3RulesLoader_LoadRules_KeyOrder(t *testing.T) {
+	client := &mockS3Client{
+		objects: map[string]string{
+			"rules/0010-c.json": `{"name": "c"}`,
+			"rules/z.json":      `{"name": "z"}`,
+			"rules/0000-a.json": `{"name": "a"}`,
+			"rules/0001-b.json": `{"name": "b"}`,
+		},
+	}
+
+	rules, err := NewS3RulesLoader(client).LoadRules(context.Background(), "test-bucket", "rules/")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var names []string
+	for _, rule := range rules {
+		names = append(names, rule.Name)
+	}
+	if got := strings.Join(names, ","); got != "a,b,c,z" {
+		t.Errorf("expected a,b,c,z, got %s", got)
+	}
+}
+
 // TestS3RulesLoader_LoadRules_ArrayInSingleFile validates loading a single file
 // containing an array of multiple rules.
 func TestS3RulesLoader_LoadRules_ArrayInSingleFile(t *testing.T) {
