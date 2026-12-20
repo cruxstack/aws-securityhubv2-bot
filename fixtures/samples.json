@@ -537,7 +537,7 @@
         "Threats",
         "PrivilegeEscalation:Runtime/ContainerMountsHostDirectory"
       ],
-      "uid": "arn:aws:guardduty:us-east-1:205014383633:detector/12cbda91026ae3393af947729d385166/finding/d6cd5459c241b902f2aaff9db607c941",
+      "uid": "arn:aws:guardduty:us-east-1:123456789012:detector/12cbda91026ae3393af947729d385166/finding/d6cd5459c241b902f2aaff9db607c941",
       "uid_alt": "d6cd5459c241b902f2aaff9db607c941"
     },
     "metadata": {
@@ -634,18 +634,18 @@
             "uid": "ami-05c5514f9b7e67f21"
           },
           "instance_profile": {
-            "uid": "AIPAS7O6PHQIX3MFNMBF3",
-            "uid_alt": "arn:aws:iam::205014383633:instance-profile/mpz-core-use1-tools-runs-on-EC2InstanceProfile-6TBpBHJ2Hwrr"
+            "uid": "AIPAEXAMPLEPROFILE01",
+            "uid_alt": "arn:aws:iam::123456789012:instance-profile/acme-core-use1-tools-runs-on-EC2InstanceProfile-6TBpBHJ2Hwrr"
           },
           "launch_time": 1763766604000,
           "launch_time_dt": "2025-11-21T23:10:04Z",
           "model": "m8a.2xlarge",
           "network_interfaces": [
             {
-              "ip": "3.84.206.192",
+              "ip": "198.51.100.10",
               "security_groups": [
                 {
-                  "name": "mpz-core-use1-tools-runs-on--7Z0s-20251118113053677800000001",
+                  "name": "acme-core-use1-tools-runs-on--7Z0s-20251118113053677800000001",
                   "uid": "sg-0c9f4484176f9ea9c"
                 }
               ],
