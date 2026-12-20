@@ -1,77 +1,104 @@
 # aws-securityhubv2-bot
 
-AWS Lambda bot that processes **AWS Security Hub v2** findings with configurable auto-close rules and optional Slack notifications.
+AWS Lambda function that closes AWS Security Hub v2 findings that match your
+rules and can post the rest to Slack.
 
-> **Important:** Security Hub v2 only (OCSF format). Not directly compatible with original Security Hub CSPM (ASFF format).
+It reads Security Hub v2 findings in OCSF format only, not the ASFF findings of
+Security Hub CSPM.
 
 ## Features
 
-* **auto-close rules** - suppress/resolve findings via JSON filters (type, severity, tags, accounts, regions)
-* **optional slack** - rich notifications with context and remediation links
-* **flexible config** - environment variables or S3 for rule storage
-* **multi-service** - GuardDuty, Inspector, Macie, IAM Access Analyzer, Security Hub CSPM
+- Suppress, resolve or archive findings automatically with JSON rules
+- Match findings by type, severity, product, resource, tag, account or region
+- Works with GuardDuty, Inspector, Macie and other Security Hub sources
+- Optional Slack alerts with remediation and console links
+- Console links can sign in through your AWS access portal
+- Keep large rule sets in S3
 
----
+## How it works
 
-## Quick Start
+1. EventBridge invokes the function for each `Findings Imported V2` event.
+2. The function checks the finding against the rules in order. The first
+   enabled rule whose filters all match wins.
+3. On a match, it sets the rule's status and comment with
+   `BatchUpdateFindingsV2`, then posts to Slack unless the rule has
+   `skip_notification`. A finding already in the rule's status is left alone,
+   so the update does not loop.
+4. With no match, it posts to Slack if the finding is `New` and either failed
+   a compliance check or has `Critical`, `High` or `Medium` severity.
 
-### Build
+## Usage
 
-```bash
-mkdir -p dist
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -C cmd/lambda -o ../../dist/bootstrap
-cd dist && zip deployment.zip bootstrap && cd ..
+The [terraform-aws-securityhubv2-bot](https://github.com/cruxstack/terraform-aws-securityhubv2-bot)
+module builds and deploys the function with its EventBridge rule and role:
+
+```hcl
+module "securityhub_bot" {
+  source = "github.com/cruxstack/terraform-aws-securityhubv2-bot?ref=v1.x.x"
+
+  name = "securityhub-bot"
+
+  rules = [{
+    name    = "suppress-low-severity-dev"
+    enabled = true
+    filters = {
+      severity = ["Low"]
+      accounts = ["123456789012"]
+    }
+    action = {
+      status_id = 3
+      comment   = "Auto-suppressed: low severity in dev"
+    }
+  }]
+
+  rules_s3_bucket = {
+    create = false
+  }
+}
 ```
 
-### Deploy Lambda
+To deploy it yourself, build the binary, then create a function with runtime
+`provided.al2023`, handler `bootstrap` and architecture `x86_64`:
 
-1. **IAM role** with `AWSLambdaBasicExecutionRole` + `securityhub:BatchUpdateFindingsV2`
-2. **Create function** using `deployment.zip` (runtime: `provided.al2023`, handler: `bootstrap`)
-3. **EventBridge rule** targeting the Lambda:
-   ```json
-   {
-     "source": ["aws.securityhub"],
-     "detail-type": ["Findings Imported V2"]
-   }
-   ```
-4. **Configure** using environment variables below
+```sh
+mkdir -p dist
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -C cmd/lambda -o ../../dist/bootstrap
+cd dist && zip deployment.zip bootstrap
+```
 
----
+Point an EventBridge rule at it:
+
+```json
+{
+  "source": ["aws.securityhub"],
+  "detail-type": ["Findings Imported V2"]
+}
+```
+
+To cut volume, filter by severity or product in the same pattern, for example
+`"detail": {"findings": {"severity": ["Critical", "High"]}}`. Findings the
+pattern drops never reach the rules, so keep anything a rule should close.
 
 ## Configuration
 
-### Auto-Close Rules
+| Variable | Default | Description |
+| --- | --- | --- |
+| `APP_AUTO_CLOSE_RULES` | | Rules as a JSON array, or a JSON string that holds one. |
+| `APP_AUTO_CLOSE_RULES_S3_BUCKET` | | Bucket to load more rules from. |
+| `APP_AUTO_CLOSE_RULES_S3_PREFIX` | `rules/` | Key prefix for rule files in that bucket. |
+| `APP_SLACK_TOKEN` | | Slack bot token with `chat:write`. Set it and the channel to turn on Slack. |
+| `APP_SLACK_CHANNEL` | | Slack channel ID. |
+| `APP_AWS_CONSOLE_URL` | `https://console.aws.amazon.com` | Base URL for console links. |
+| `APP_AWS_ACCESS_PORTAL_URL` | | AWS access portal URL. With a role name, console links sign in through the portal. |
+| `APP_AWS_ACCESS_ROLE_NAME` | | Role to sign in with through the portal. |
+| `APP_AWS_SECURITYHUBV2_REGION` | finding's region | Region of the Security Hub v2 console to link to. |
+| `APP_DEBUG_ENABLED` | `false` | Log each event and how it was handled. |
 
-| Name                               | Description                                        |
-| ---------------------------------- | -------------------------------------------------- |
-| `APP_AUTO_CLOSE_RULES`             | JSON array of auto-close rules (see examples)      |
-| `APP_AUTO_CLOSE_RULES_S3_BUCKET`   | S3 bucket for rules (for large rule sets)          |
-| `APP_AUTO_CLOSE_RULES_S3_PREFIX`   | S3 prefix for rules (default: `rules/`)            |
+Rules from the variable come first, then rules from S3. The bucket is read once
+per Lambda container: every `.json` object under the prefix holds one rule or
+an array of rules, and every invocation fails if it finds none.
 
-Use environment variables, S3, or both. Environment rules evaluated first.
-
-### Slack (Optional)
-
-| Name                 | Description                               |
-| -------------------- | ----------------------------------------- |
-| `APP_SLACK_TOKEN`    | Bot token with `chat:write` scope         |
-| `APP_SLACK_CHANNEL`  | Channel ID (e.g., `C000XXXXXXX`)          |
-
-### Additional
-
-| Name                              | Description                              |
-| --------------------------------- | ---------------------------------------- |
-| `APP_DEBUG_ENABLED`               | Verbose logging (default: `false`)       |
-| `APP_AWS_CONSOLE_URL`             | Base console URL                         |
-| `APP_AWS_ACCESS_PORTAL_URL`       | Federated access portal URL              |
-| `APP_AWS_ACCESS_ROLE_NAME`        | IAM role for portal                      |
-| `APP_AWS_SECURITYHUBV2_REGION`    | Centralized SecurityHub region           |
-
----
-
-## Examples
-
-### Basic Rule: Suppress GitHub Runner Findings
+## Rules
 
 ```json
 [
@@ -84,127 +111,55 @@ Use environment variables, S3, or both. Environment rules evaluated first.
     },
     "action": {
       "status_id": 5,
-      "comment": "Auto-archived: Expected CI/CD behavior"
+      "comment": "Auto-archived: expected CI/CD behavior"
     },
     "skip_notification": true
   }
 ]
 ```
 
-See [examples/github-actions-runner-example.md](examples/github-actions-runner-example.md) for detailed walkthrough.
+| Field | Description |
+| --- | --- |
+| `name` | Name shown in logs. |
+| `enabled` | The rule is skipped unless this is `true`. |
+| `filters` | Conditions the finding must meet; see below. |
+| `action.status_id` | Status to set, from the table below. |
+| `action.comment` | Comment to add to the finding. |
+| `skip_notification` | Don't post matched findings to Slack. |
 
-### Multiple Rules
+Every filter set must match. A filter matches if any of its values does,
+except `resource_tags`, which needs one resource with all of its tags.
 
-```json
-[
-  {
-    "name": "suppress-inspector-low-dev",
-    "filters": {
-      "product_name": ["Inspector"],
-      "severity": ["Low"],
-      "accounts": ["123456789012"]
-    },
-    "action": {"status_id": 3, "comment": "Auto-suppressed: Low severity in dev"},
-    "skip_notification": false
-  },
-  {
-    "name": "resolve-approved-scans",
-    "filters": {
-      "finding_types": ["Recon:EC2/PortProbeUnprotectedPort"],
-      "resource_tags": [{"name": "ScannerApproved", "value": "true"}]
-    },
-    "action": {"status_id": 4, "comment": "Auto-resolved: Approved scanner"},
-    "skip_notification": true
-  }
-]
-```
+| Filter | Matches | Example |
+| --- | --- | --- |
+| `finding_types` | `finding_info.types` | `["Execution:Runtime/NewBinaryExecuted"]` |
+| `severity` | `severity` | `["Critical", "High"]` |
+| `product_name` | `metadata.product.name` | `["GuardDuty", "Inspector"]` |
+| `resource_types` | a resource's `type` | `["AWS::EC2::Instance"]` |
+| `resource_tags` | a resource's `tags` | `[{"name": "Environment", "value": "dev"}]` |
+| `accounts` | `cloud.account.uid` | `["123456789012"]` |
+| `regions` | `cloud.region` | `["us-east-1"]` |
 
-### Filter Reference
+Status IDs follow
+[OCSF 1.6.0](https://schema.ocsf.io/1.6.0/classes/detection_finding):
 
-All filters use AND logic. First matching rule wins.
+| ID | Status | Use for |
+| --- | --- | --- |
+| 0 | Unknown | |
+| 1 | New | |
+| 2 | In Progress | |
+| 3 | Suppressed | Benign findings and false positives |
+| 4 | Resolved | Remediated findings |
+| 5 | Archived | Expected behavior |
+| 6 | Deleted | Findings created in error |
+| 99 | Other | |
 
-| Field             | Type         | Example                                       |
-| ----------------- | ------------ | --------------------------------------------- |
-| `finding_types`   | `[]string`   | `["Execution:Runtime/NewBinaryExecuted"]`     |
-| `severity`        | `[]string`   | `["Critical", "High"]`                        |
-| `product_name`    | `[]string`   | `["GuardDuty", "Inspector"]`                  |
-| `resource_types`  | `[]string`   | `["AWS::EC2::Instance"]`                      |
-| `resource_tags`   | `[]object`   | `[{"name": "Environment", "value": "dev"}]`   |
-| `accounts`        | `[]string`   | `["123456789012"]`                            |
-| `regions`         | `[]string`   | `["us-east-1"]`                               |
+[examples/github-actions-runner-example.md](examples/github-actions-runner-example.md)
+walks through one rule from start to end.
 
+## Permissions
 
-### Status IDs
-
-Based on [OCSF 1.6.0 specification](https://schema.ocsf.io/1.6.0/classes/detection_finding):
-
-| ID  | Status        | Description                                                                      |
-| --- | ------------- | -------------------------------------------------------------------------------- |
-| 0   | Unknown       | The status is unknown                                                            |
-| 1   | New           | The finding is new and yet to be reviewed                                        |
-| 2   | In Progress   | The finding is under review                                                      |
-| 3   | Suppressed    | The finding was reviewed, determined to be benign or false positive, suppressed  |
-| 4   | Resolved      | The finding was reviewed, remediated and is now considered resolved              |
-| 5   | Archived      | The finding was archived                                                         |
-| 6   | Deleted       | The finding was deleted (e.g., created in error)                                 |
-| 99  | Other         | The status is not mapped (see status attribute for source-specific value)        |
-
-Common usage: `status_id: 5` (Archived) for accepted behavior, `status_id: 4` (Resolved) for remediated issues, `status_id: 3` (Suppressed) for false positives.
-
-### S3 Rule Storage
-
-For large rule sets (>4KB), store rules in S3. Supports single rule per file, arrays of rules, or mixed approach:
-
-```
-s3://my-rules-bucket/rules/
-├── guardduty/
-│   └── suppress-dev.json
-├── inspector/
-│   └── all-rules.json
-└── auto-close-runners.json
-```
-
-Requirements: Lambda needs `s3:GetObject` and `s3:ListBucket` on the bucket. Only `.json` files processed.
-
----
-
-## EventBridge Filters (Optional)
-
-Filter by severity for high-volume environments:
-
-```json
-{
-  "source": ["aws.securityhub"],
-  "detail-type": ["Findings Imported V2"],
-  "detail": {
-    "findings": {
-      "severity": ["Critical", "High"]
-    }
-  }
-}
-```
-
-Or by source service:
-
-```json
-{
-  "detail": {
-    "findings": {
-      "metadata": {
-        "product": {
-          "name": ["GuardDuty", "Inspector"]
-        }
-      }
-    }
-  }
-}
-```
-
----
-
-## IAM Permissions
-
-Lambda role needs `AWSLambdaBasicExecutionRole` plus:
+The role needs `AWSLambdaBasicExecutionRole` plus:
 
 ```json
 {
@@ -214,43 +169,28 @@ Lambda role needs `AWSLambdaBasicExecutionRole` plus:
 }
 ```
 
-If using S3 rules, add:
+For S3 rules, add `s3:ListBucket` on the bucket and `s3:GetObject` on its
+objects.
 
-```json
-{
-  "Effect": "Allow",
-  "Action": ["s3:GetObject", "s3:ListBucket"],
-  "Resource": [
-    "arn:aws:s3:::my-rules-bucket",
-    "arn:aws:s3:::my-rules-bucket/*"
-  ]
-}
+## Development
+
+```sh
+make test                 # unit tests
+make test-verify          # integration tests
+make test-verify-verbose  # integration tests with request logs
+go vet ./... && gofmt -l .
 ```
 
----
+The integration tests run the app against mock Security Hub and Slack APIs on
+`localhost`, using the scenarios in
+[fixtures/scenarios.json](fixtures/scenarios.json); they need no credentials.
+Run one with `go run ./cmd/verify -filter <name>`. See
+[cmd/verify/README.md](cmd/verify/README.md) for details.
 
-## How It Works
-
-1. EventBridge triggers Lambda on "Findings Imported V2"
-2. Parse OCSF finding from event
-3. Evaluate auto-close rules in order (first match wins)
-4. If matched: call `BatchUpdateFindingsV2` with status + comment
-5. Send Slack notification (unless `skip_notification: true`)
-6. If no match: send to Slack if finding is alertable
-
----
-
-## Local Development
-
-```bash
-cp .env.example .env  # edit values
-go run -C cmd/sample .
-```
-
-Uses OCSF findings from `fixtures/samples.json`. Requires AWS credentials for auto-close testing.
-
----
+To replay the findings in `fixtures/samples.json` through real APIs, copy
+`.env.example` to `.env`, fill it in, and run `make debug` from the repository
+root. Auto-close calls need AWS credentials.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+Apache-2.0. See [LICENSE](LICENSE).
